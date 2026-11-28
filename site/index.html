@@ -2,10 +2,10 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Model Autopsy — Interactive investigations</title>
 <meta name="description" content="Investigate failures in an LLM-to-ML support routing pipeline using verified experimental evidence.">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=routing-matrix">
 <script defer src="pipeline-evidence.js"></script>
 <script defer src="routing-evidence.js"></script>
-<script defer src="app.js"></script>
+<script defer src="app.js?v=routing-matrix"></script>
 
 </head><body>
 <header class="topbar"><div class="topinside wrap"><a class="brand" href="#top"><span class="mark">MA</span>Model Autopsy</a><nav class="nav" aria-label="Site"><a href="#investigations">Investigations</a><a href="#method">How it works</a><a class="source" href="https://huggingface.co/datasets/s2pidape/support-ticket-dataset" target="_blank" rel="noopener">Data source ↗</a></nav></div></header>
@@ -13,26 +13,162 @@
 <section class="hero"><div><h1>Find out where an AI system goes wrong.</h1><p class="sub">An LLM reads support tickets. A machine-learning model decides whether to automate them or send them to a person. When the decisions change, Model Autopsy <strong>tests possible causes.</strong></p><div class="micro"><span><b>✓</b> Two controlled investigations</span><span><b>✓</b> 200 tickets in each main case</span><span><b>✓</b> Databricks + MLflow evidence</span></div></div>
 <div class="diagram"><div class="diagramtitle">The system being investigated</div><div class="diarow"><span class="diaicon">01</span><div><strong>Customer ticket</strong><small>A message describing the problem</small></div></div><div class="dialine"></div><div class="diarow"><span class="diaicon">02</span><div><strong>LLM extraction</strong><small>Identifies what the customer needs</small></div></div><div class="dialine"></div><div class="diarow"><span class="diaicon">03</span><div><strong>Preprocessing</strong><small>Passes a usable label to the classifier</small></div></div><div class="dialine"></div><div class="diarow"><span class="diaicon">04</span><div><strong>Routing model</strong><small>Recommends automation or human review</small></div></div></div>
 </section>
-<section id="investigations" class="workspace"><div class="section-head"><div><h2>Investigate what happened</h2><p>Pick a case. Make one change. See whether it fixes the problem.</p></div></div>
-<div class="tabs" role="tablist" aria-label="Choose investigation"><button class="tab active" id="tab-pipeline" role="tab" aria-selected="true" aria-controls="case-pipeline" data-case="pipeline"><span class="count">01</span> The broken handoff</button><button class="tab" id="tab-routing" role="tab" tabindex="-1" aria-selected="false" aria-controls="case-routing" data-case="routing"><span class="count">02</span> Was the new prompt to blame?</button></div>
+<section id="investigations" class="workspace"><div class="section-head"><div><h2>Investigate what happened</h2><p>Choose an investigation.</p></div></div>
+<div class="tabs" role="tablist" aria-label="Choose investigation">
+  <button type="button" class="tab active" id="tab-pipeline" role="tab" aria-labelledby="tab-pipeline-title" aria-describedby="tab-pipeline-summary" aria-selected="true" aria-controls="case-pipeline">
+    <span class="count" aria-hidden="true">01</span>
+    <span class="tab-copy">
+      <strong id="tab-pipeline-title">Where did the AI pipeline break?</strong>
+      <span id="tab-pipeline-summary">Restore AI answers or preprocessing across six cases to see what changed routing decisions.</span>
+    </span>
+  </button>
+  <button type="button" class="tab" id="tab-routing" role="tab" aria-labelledby="tab-routing-title" aria-describedby="tab-routing-summary" tabindex="-1" aria-selected="false" aria-controls="case-routing">
+    <span class="count" aria-hidden="true">02</span>
+    <span class="tab-copy">
+      <strong id="tab-routing-title">Did the AI really get worse?</strong>
+      <span id="tab-routing-summary">Compare the effect of changing the AI instructions with the effect of changing the mix of tickets.</span>
+    </span>
+  </button>
+</div>
 <article id="case-pipeline" class="case active" role="tabpanel" aria-labelledby="tab-pipeline">
-<div class="case-header"><div><span class="case-label">01 / Pipeline failure</span><h2>The AI got the issue right. The system still made a different decision.</h2><p>We held the LLM and routing model fixed. A formatting change in between made valid issue labels unusable.</p></div><span class="case-tag">Controlled defect</span></div>
-<div class="statbar"><div class="stat"><div class="statname">Before defect</div><div class="statval">45</div><div class="statfoot">errors / 200 tickets</div></div><div class="stat"><div class="statname">During incident</div><div class="statval red">64</div><div class="statfoot">errors / 200 tickets</div></div><div class="stat"><div class="statname">Change</div><div class="statval">+19</div><div class="statfoot">net additional errors</div></div></div>
-<div class="invest-grid"><section class="panel"><div class="smallhead"><span class="stepdot">1</span> Follow an affected ticket</div><div class="ticket" id="p-message"></div>
+<div class="diagnostic-lab" id="p-more">
+  <section class="case-library" aria-labelledby="library-title">
+    <h2 id="library-title">Choose a case to investigate</h2>
+    <p class="lab-muted">Six verified scenarios on the same <span id="lab-ticket-count">200</span> tickets.</p>
+    <div class="scenarios" id="scenarios" role="group" aria-label="Cases"></div>
+  </section>
+
+  <section class="lab-workspace" aria-labelledby="scenario-title">
+    <header class="incident">
+      <h2 id="scenario-title"></h2>
+      <p id="scenario-desc" class="lab-muted"></p>
+      <dl class="incident-counts" aria-live="polite">
+        <div><dt>Before the incident</dt><dd><strong id="s-reference"></strong> routing errors</dd></div>
+        <div><dt>During the incident</dt><dd><strong id="s-incident"></strong> routing errors</dd></div>
+      </dl>
+    </header>
+
+    <section class="lab-step" aria-labelledby="repair-title">
+      <h3 id="repair-title">Test a possible cause</h3>
+      <p class="lab-muted">Restore one component at a time. The tickets and classifier stay fixed.</p>
+      <div class="repair-options">
+        <div>
+          <button type="button" class="button secondary repair-action" data-repair="restore_extraction" aria-controls="restore_extraction-result">
+            Restore AI outputs
+            <span>Test the original extracted labels</span>
+          </button>
+          <div class="repair-result" id="restore_extraction-result" role="status"></div>
+        </div>
+        <div>
+          <button type="button" class="button secondary repair-action" data-repair="restore_preprocessing" aria-controls="restore_preprocessing-result">
+            Restore preprocessing
+            <span>Test the original feature handoff</span>
+          </button>
+          <div class="repair-result" id="restore_preprocessing-result" role="status"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="lab-step" aria-labelledby="conclusion-title">
+      <h3 id="conclusion-title">Investigation conclusion</h3>
+      <p class="lab-muted" id="s-progress" role="status">Test both repairs to unlock the diagnosis.</p>
+      <button type="button" class="button" id="s-reveal" aria-controls="s-diagnosis" aria-expanded="false" disabled>Reveal diagnosis</button>
+      <div class="diagnosis-result" id="s-diagnosis" role="status" tabindex="-1" hidden>
+        <strong id="s-finding"></strong>
+        <p id="s-diagnosis-why"></p>
+      </div>
+    </section>
+
+    <details class="deeper" id="s-evidence">
+      <summary>View full experiment evidence</summary>
+      <div class="deep-body">
+        <h3>Routing errors in each replay</h3>
+        <div class="diag-compare" id="s-compare"></div>
+        <div class="impact-table" id="s-impact" hidden>
+  <table>
+    <caption>Impact compared with the original pipeline</caption>
+    <thead>
+      <tr><th scope="col">Change</th><th scope="col">Routes changed</th><th scope="col">Errors added</th><th scope="col">Errors corrected</th><th scope="col">Net errors</th></tr>
+    </thead>
+    <tbody id="s-impact-rows"></tbody>
+  </table>
+  <p id="s-overlap" class="notice"></p>
+</div>
+<p id="s-impact-missing" class="notice" hidden>Stage impact is unavailable because one restoration replay is missing.</p>
+
+        <p class="notice">MLflow competing-causes run <code id="s-run"></code></p>
+      </div>
+    </details>
+    <p class="lab-muted lab-source">This lab uses saved Databricks replays of synthetic tickets.</p>
+  </section>
+</div>
+
+<details class="deeper">
+  <summary>Follow one ticket through the formatting defect</summary>
+  <div class="deep-body">
+    <div class="invest-grid"><section class="panel"><div class="smallhead"><span class="stepdot">1</span> Follow an affected ticket</div><div class="ticket" id="p-message"></div>
 <div class="flow-row"><span class="flow-number">1</span><div><div class="flow-lab">LLM identified the issue</div><div class="flow-value">Company name change</div><div class="flow-caption">The extraction is unchanged in both replays</div></div><span class="stateicon good">✓</span></div>
 <div class="flow-row"><span class="flow-number">2</span><div><div class="flow-lab">Preprocessing gave the classifier</div><div id="p-feature" class="flow-code">account-company-name-change</div><div class="flow-caption" id="p-feature-note">Unexpected format — not a recognized ID</div></div><span id="p-feature-icon" aria-hidden="true" class="stateicon bad">!</span></div>
 <div class="flow-row"><span class="flow-number">3</span><div><div class="flow-lab">Routing model recommended</div><div class="flow-value" id="p-route">Human review</div><div class="flow-caption" id="p-route-note">This ticket resolved automatically in the simulation</div></div><span id="p-route-pill" class="pill">Changed route</span></div>
 </section><section class="panel repairbox"><div class="smallhead"><span class="stepdot">2</span> Test a fix</div><h3>What if preprocessing hadn't changed?</h3><p class="desc">Restore only that step. Keep the same 200 tickets, LLM answers, and routing model.</p><div class="resultbox" role="status" aria-atomic="true"><div class="resulttop" id="p-result-label">With defective preprocessing</div><div class="resultnum danger" id="p-result"><span class="result-count" id="p-result-count">64</span> <span id="p-result-total" style="font-size:15px;letter-spacing:0;color:#6c798b;font-weight:600">/ 200</span></div><div class="resultdesc" id="p-result-desc">Routing decisions disagreeing with the simulated outcomes</div><div class="bartrack"><div id="p-bar" class="barfill" style="width:32%"></div></div></div><button class="button" id="p-fix">Restore original preprocessing →</button><div class="fine" id="p-fixed-caption">Try the restoration to see what actually changes.</div></section></div>
 <div class="labfinding" id="p-finding" hidden><span class="label">What we found</span><p><strong>The handoff caused this regression.</strong> <span id="p-finding-summary"></span></p></div>
-<details class="deeper" id="p-more"><summary><span>Explore the six harder diagnostic tests<small>Misleading LLM changes · both failures · overlap · healthy control · missing evidence</small></span></summary><div class="deep-body"><div class="scenarios" id="scenarios"></div><div class="test-panel"><div class="test-control"><h3 id="scenario-title">A rise in routing errors</h3><p id="scenario-desc">Choose a restoration to test the suspected cause.</p><label class="toggle-row"><input id="s-llm" type="checkbox">Restore original LLM outputs</label><label class="toggle-row"><input id="s-prep" type="checkbox">Restore original preprocessing</label></div><div class="test-outcome"><div class="eyebrow" style="font-size:10px;letter-spacing:.07em">Saved replay comparison</div><div class="measure" id="s-errors" role="status">64 routing errors</div><p id="s-explanation">Both changes are present.</p><div class="diag-compare" id="s-compare"></div><p class="technical"><strong>Diagnostic finding:</strong> <span id="s-finding"></span></p></div></div><div class="notice">These controls replay saved results. Missing comparisons are shown as unavailable.</div></div></details>
+
+  </div>
+</details>
 </article>
 <article id="case-routing" class="case" hidden role="tabpanel" aria-labelledby="tab-routing">
-<div class="case-header"><div><span class="case-label">02 / Routing regression</span><h2>Routing got worse after a prompt update. Was the prompt responsible?</h2><p>Two things changed together: the LLM instructions and the simulated mix of support tickets. Test them separately.</p></div><span class="case-tag">Controlled comparison</span></div>
-<div class="statbar"><div class="stat"><div class="statname">Reference error rate</div><div class="statval">22.0%</div><div class="statfoot">Old prompt, usual mix</div></div><div class="stat"><div class="statname">Incident error rate</div><div class="statval red">24.2%</div><div class="statfoot">New prompt, heavier mix</div></div><div class="stat"><div class="statname">Prompt changed</div><div class="statval">3 / 200</div><div class="statfoot">routing recommendations</div></div></div>
-<div class="invest-grid"><section class="panel"><div class="smallhead"><span class="stepdot">1</span> Change one variable</div><div class="segment-options"><div class="group"><label>Which LLM instructions?</label><div class="seg" role="group" aria-label="LLM instructions"><button data-prompt="A">Original</button><button data-prompt="B" class="selected">Updated</button></div></div><div class="group"><label>What mix of tickets?</label><div class="seg" role="group" aria-label="Ticket mix"><button data-mix="as_sampled">Usual</button><button data-mix="performance_heavy" class="selected">More performance</button></div></div></div><p class="notice" style="margin:18px 0">“More performance” counts each performance complaint three times. It simulates a change in ticket mix without generating new tickets.</p><div class="issuecard"><strong>What the LLM change looked like on one ticket</strong><p id="r-example"></p><div class="ministats"><div class="mini-stat"><small>Original prompt</small><strong id="r-example-a" style="font-size:13px">Human review</strong></div><div class="mini-stat"><small>Updated prompt</small><strong id="r-example-b" style="font-size:13px">Automatic handling</strong></div></div></div></section>
-<section class="panel repairbox"><div class="smallhead"><span class="stepdot">2</span> See what moved</div><h3 id="r-head">New prompt · More performance tickets</h3><div class="resultbox" role="status" aria-atomic="true"><div class="resulttop">Weighted routing error rate</div><div class="resultnum" id="r-result">24.2%</div><div class="resultdesc" id="r-change">The incident setting</div><div class="bartrack"><div class="barfill" id="r-bar" style="width:80.6%;background:#7b8db6"></div></div></div><p class="desc" id="r-interp">Start by changing one factor to see whether the error rate falls.</p><button class="button secondary" id="r-reset">Reset to incident settings ↺</button></section></div>
-<div class="labfinding"><span class="label">What we found</span><p><strong>The ticket mix had the larger estimated effect in this replay.</strong> With the new prompt fixed, the performance-heavy mix raised measured error by 1.68 percentage points, but its paired 95% interval was −1.45 to +5.01 points. The result is uncertain, not proof of a population-level cause.</p></div>
-<details class="deeper"><summary><span>View all four comparisons and the LLM evaluation<small>Prompt accuracy, ambiguous requests, uncertainty, and source data</small></span></summary><div class="deep-body"><div class="test-outcome" style="max-width:100%"><div class="eyebrow" style="font-size:10px">Routing error under each setting</div><div class="diag-compare" id="r-matrix"></div><p style="margin-top:15px">Old prompt matched 195 of 200 reference issue labels. Updated prompt matched 193 of 200. In a separate 40-ticket ambiguity test, changing prompts changed eight routes; the edited messages had no verified ideal routing outcome.</p></div></div></details>
+<section class="panel routing-comparison" aria-labelledby="routing-question">
+  <h2 id="routing-question">Did the new AI instructions cause more errors?</h2>
+  <p class="lab-muted" id="routing-instructions">Select any combination to compare it with the simulated incident.</p>
+
+  <table class="routing-matrix" aria-describedby="routing-instructions">
+    <caption>Weighted routing error rate</caption>
+    <colgroup><col class="matrix-label-col"></colgroup>
+    <colgroup span="2"></colgroup>
+    <thead>
+      <tr><th scope="col" rowspan="2">LLM instructions</th><th scope="colgroup" colspan="2">Ticket mix</th></tr>
+      <tr><th scope="col">Usual</th><th scope="col">More performance</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row">Original</th>
+        <td><button type="button" class="matrix-cell" data-prompt="A" data-mix="as_sampled" aria-pressed="false"><strong>22.0%</strong><span>Before</span></button></td>
+        <td><button type="button" class="matrix-cell" data-prompt="A" data-mix="performance_heavy" aria-pressed="false"><strong>24.6%</strong><span>Alternative</span></button></td>
+      </tr>
+      <tr>
+        <th scope="row">Updated</th>
+        <td><button type="button" class="matrix-cell" data-prompt="B" data-mix="as_sampled" aria-pressed="false"><strong>22.5%</strong><span>Alternative</span></button></td>
+        <td><button type="button" class="matrix-cell" data-prompt="B" data-mix="performance_heavy" aria-pressed="true"><strong>24.2%</strong><span>Incident</span></button></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="matrix-selection" role="status" aria-atomic="true">
+    <h3 id="r-head">Updated instructions · More performance tickets</h3>
+    <strong id="r-result">24.2%</strong>
+    <p id="r-interp"></p>
+  </div>
+
+  <p class="lab-muted matrix-source">These rates come from a 200-ticket Databricks replay. The performance-heavy mix counts each performance ticket three times.</p>
+  <p class="lab-muted matrix-uncertainty"><strong>How certain is the mix effect?</strong> With the updated instructions fixed, the performance-heavy mix raised the measured rate by 1.68 percentage points. The paired 95% interval ranged from −1.45 to +5.01 points. That leaves the direction of the effect uncertain beyond this replay.</p>
+</section>
+<details class="deeper">
+  <summary>See an example of a changed recommendation</summary>
+  <div class="deep-body">
+    <blockquote class="ticket" id="r-example"></blockquote>
+    <div class="ministats">
+      <div class="mini-stat"><small>Original instructions</small><strong id="r-example-a"></strong></div>
+      <div class="mini-stat"><small>Updated instructions</small><strong id="r-example-b"></strong></div>
+    </div>
+  </div>
+</details>
+<details class="deeper">
+  <summary>See how the AI performed on issue labels</summary>
+  <div class="deep-body">
+    <p>The original instructions matched 195 of 200 reference issue labels. The updated instructions matched 193 of 200.</p>
+    <p class="lab-muted">In a separate 40-ticket ambiguity test, changing the instructions changed eight routes. The edited messages had no verified ideal routing outcome.</p>
+  </div>
+</details>
 </article>
 </section>
 <details class="deeper" id="method" style="margin-top:26px"><summary><span>How the experiments were run<small>Methodology, metrics, and Databricks evidence</small></span></summary><div class="deep-body methodbox"><p><strong>What is an error?</strong> A routing recommendation that differs from a synthetic ticket's simulated automation outcome. This is not a measure of real customer harm or production accuracy.</p><p><strong>What gets replayed?</strong> The same 200 saved tickets are evaluated with different LLM outputs, preprocessing transformations, or statistical weights. Databricks and MLflow contain the source experiment records. The interactive page recomputes the routing scenario's weighted error rates from saved ticket-level predictions; it switches between saved preprocessing replay outcomes for the pipeline scenarios.</p><p><strong>What can be concluded?</strong> Controlled restoration can isolate an introduced failure in these tests. Generalization to unknown production incidents and realistic traffic shifts is not yet established.</p><p><strong>Source data:</strong> <a class="mutedlink" href="https://huggingface.co/datasets/s2pidape/support-ticket-dataset" target="_blank" rel="noopener">Synthetic support-ticket dataset</a>, CC BY 4.0.</p>
