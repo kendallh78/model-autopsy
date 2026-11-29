@@ -2,10 +2,10 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Model Autopsy — Interactive investigations</title>
 <meta name="description" content="Investigate failures in an LLM-to-ML support routing pipeline using verified experimental evidence.">
-<link rel="stylesheet" href="styles.css?v=disclosure-motion">
+<link rel="stylesheet" href="styles.css?v=delta-points">
 <script defer src="pipeline-evidence.js"></script>
 <script defer src="routing-evidence.js"></script>
-<script defer src="app.js?v=ticket-mix-layout"></script>
+<script defer src="app.js?v=delta-points"></script>
 
 </head><body>
 <header class="topbar">
@@ -84,7 +84,7 @@
           <div><dt>Incident</dt><dd><span class="metric-arrow" aria-hidden="true">→</span><strong id="s-incident"></strong> routing errors</dd></div>
         </dl>
         <div>
-          <p id="s-difference"></p>
+          <p class="incident-summary-label" id="s-difference"></p>
           <p class="lab-muted">Same <span id="lab-ticket-count">200</span> synthetic tickets</p>
         </div>
       </div>
@@ -137,7 +137,7 @@
 
     <section class="finding-strip" aria-labelledby="conclusion-title">
       <h3 class="section-tag" id="conclusion-title">Finding</h3>
-      <div>
+      <div class="finding-actions">
         <p class="lab-muted" id="s-progress" role="status">Test both repairs to unlock the diagnosis.</p>
         <button type="button" class="button" id="s-reveal" aria-controls="s-diagnosis" aria-expanded="false" disabled>Reveal diagnosis</button>
         <p class="diagnosis-result" id="s-diagnosis" role="status" tabindex="-1" hidden>
@@ -185,7 +185,7 @@
 </article>
 <article id="case-routing" class="case" hidden aria-labelledby="routing-question">
 <section class="panel routing-comparison" aria-labelledby="routing-question">
-  <header>
+  <header class="incident">
     <p class="section-tag">Experiment B · Prompt × Ticket mix</p>
     <h2 id="routing-question">Did the AI get worse—or did the tickets change?</h2>
     <p class="lab-muted">Compare the original and updated instructions under two simulated ticket distributions.</p>
@@ -193,10 +193,13 @@
 
   <div class="incident-summary">
     <dl class="incident-counts">
-      <div><dt>Original settings</dt><dd><strong id="r-reference-rate"></strong>Original instructions · usual mix</dd></div>
-      <div><dt>Simulated incident</dt><dd><span class="metric-arrow" aria-hidden="true">→</span><strong id="r-incident-rate"></strong>Updated instructions · more performance tickets</dd></div>
+      <div><dt>Original</dt><dd><strong id="r-reference-rate"></strong>error rate</dd></div>
+      <div><dt>Incident</dt><dd><span class="metric-arrow" aria-hidden="true">→</span><strong id="r-incident-rate"></strong>error rate</dd></div>
     </dl>
-    <p class="section-tag">Weighted routing error rate</p>
+    <div>
+      <p class="incident-summary-label">Weighted routing error rate</p>
+      <p class="lab-muted">Same 200 synthetic tickets, reweighted</p>
+    </div>
   </div>
 
   <div class="routing-layout">
@@ -232,8 +235,10 @@
       <div class="matrix-outcome" role="status" aria-atomic="true">
         <h3 id="r-head"></h3>
         <p class="lab-muted" id="r-interp"></p>
-        <strong id="r-result"></strong>
-        <p id="r-delta"></p>
+        <div class="matrix-rate">
+          <strong id="r-result"></strong>
+          <span id="r-delta"><span id="r-delta-display" aria-hidden="true"></span><span class="delta-unit" aria-hidden="true">Change vs. incident (percentage points)</span><span class="visually-hidden" id="r-delta-description"></span></span>
+        </div>
       </div>
       <div class="matrix-uncertainty">
         <h3 class="section-tag">What the replay supports</h3>

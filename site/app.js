@@ -285,8 +285,9 @@ function selectRoutingCell(selected) {
   const { prompt, mix } = selected.dataset;
   const rate = routingRate(prompt, mix);
   const delta = (rate - incidentRate) * 100;
-  const comparison = delta === 0 ? "Simulated incident" :
-    `${Math.abs(delta).toFixed(2)} percentage points ${delta < 0 ? "below" : "above"} the incident`;
+  const difference = Math.abs(delta).toFixed(2);
+  const comparison = delta === 0 ? "Incident baseline" :
+    `${difference} percentage points ${delta < 0 ? "below" : "above"} the incident`;
 
   for (const cell of matrixCells) {
     cell.setAttribute("aria-pressed", String(cell === selected));
@@ -294,7 +295,11 @@ function selectRoutingCell(selected) {
   byId("r-head").textContent = `${promptNames[prompt]} instructions · ${mixNames[mix]}`;
   byId("r-result").textContent = percent(rate);
   byId("r-interp").textContent = explanations[`${prompt}_${mix}`];
-  byId("r-delta").textContent = comparison;
+  const indicator = byId("r-delta");
+  indicator.dataset.direction = delta === 0 ? "baseline" : delta < 0 ? "fewer" : "more";
+  indicator.title = comparison;
+  byId("r-delta-display").textContent = delta === 0 ? comparison : `${delta < 0 ? "↓" : "↑"} ${difference} pts`;
+  byId("r-delta-description").textContent = comparison;
 }
 
 for (const cell of matrixCells) {
