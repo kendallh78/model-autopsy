@@ -1,7 +1,6 @@
 "use strict";
 
 const byId = (id) => document.getElementById(id);
-const tabs = [...document.querySelectorAll('[role="tab"]')];
 const method = byId("method");
 
 function openMethodFromLink() {
@@ -14,91 +13,20 @@ document.querySelector('nav a[href="#method"]').addEventListener("click", () => 
 window.addEventListener("hashchange", openMethodFromLink);
 openMethodFromLink();
 
-function selectTab(selected) {
-  for (const tab of tabs) {
-    const active = tab === selected;
-    tab.classList.toggle("active", active);
-    tab.setAttribute("aria-selected", String(active));
-    tab.tabIndex = active ? 0 : -1;
-    const panel = byId(tab.getAttribute("aria-controls"));
-    panel.hidden = !active;
-    panel.classList.toggle("active", active);
-  }
-}
-
-for (const [index, tab] of tabs.entries()) {
-  tab.addEventListener("click", () => selectTab(tab));
-  tab.addEventListener("keydown", (event) => {
-    const next = {
-      ArrowLeft: (index - 1 + tabs.length) % tabs.length,
-      ArrowRight: (index + 1) % tabs.length,
-      Home: 0,
-      End: tabs.length - 1,
-    }[event.key];
-    if (next === undefined) return;
-    event.preventDefault();
-    selectTab(tabs[next]);
-    tabs[next].focus();
-  });
-}
-
-const linkedTab = tabs.find((tab) => `#${tab.getAttribute("aria-controls")}` === location.hash);
-if (linkedTab) selectTab(linkedTab);
-
-const primary = pipelineEvidence.primary;
-const repairButton = byId("p-fix");
-const repairFinding = byId("p-finding");
 const routeLabel = (prediction) => prediction.recommend_automation ? "Automatic handling" : "Human review";
-const initialErrors = primary.errors.observed;
-const repairedErrors = primary.errors.restored;
-let restored = false;
-
-byId("p-message").textContent = `“${primary.message}”`;
-byId("p-finding-summary").textContent =
-  `The defect made ${primary.invalid_issue_ids} valid labels unusable. Restoring the original preprocessing recovered all ${primary.routes_restored} changed recommendations and reduced total errors by ${initialErrors - repairedErrors}.`;
-
-function renderRepair() {
-  const ticket = primary.ticket[restored ? "restored" : "candidate"];
-  const errors = restored ? repairedErrors : initialErrors;
-  byId("p-feature").textContent = ticket.feature_issue_id;
-  byId("p-feature-note").textContent = restored ? "Recognized issue ID" : "The routing model does not recognize this format";
-  byId("p-feature-icon").textContent = restored ? "✓" : "!";
-  byId("p-feature-icon").className = restored ? "stateicon good" : "stateicon bad";
-  byId("p-route").textContent = routeLabel(ticket);
-  byId("p-route-pill").textContent = restored ? "Original route" : "Changed route";
-  byId("p-route-pill").classList.toggle("good", restored);
-  byId("p-result-count").textContent = errors;
-  byId("p-result-total").textContent = `/ ${primary.tickets}`;
-  byId("p-result").className = restored ? "resultnum safe" : "resultnum danger";
-  byId("p-result-label").textContent = restored ? "Original preprocessing restored" : "With defective preprocessing";
-  byId("p-bar").style.width = `${errors / primary.tickets * 100}%`;
-  byId("p-bar").classList.toggle("restored", restored);
-  repairButton.textContent = restored ? "Reintroduce the defect" : "Restore original preprocessing";
-  repairButton.classList.toggle("secondary", restored);
-  if (restored) repairFinding.hidden = false;
-  byId("p-fixed-caption").textContent = restored
-    ? `${primary.routes_restored} routes recovered and ${initialErrors - repairedErrors} fewer errors.`
-    : "Try the restoration to see what changes.";
-}
-
-repairButton.addEventListener("click", () => {
-  restored = !restored;
-  renderRepair();
-});
-renderRepair();
 
 const scenarioCopy = [
-  ["A misleading clue", "Both components look suspicious", "Routing errors increased. Can you tell which change affected routing?"],
-  ["The AI changed its answers", "Did the change make things worse?", "The AI returned different issue labels. Test whether its new answers helped or hurt routing."],
-  ["Two changes at once", "Which one explains the increase?", "The AI answers and the handoff both changed. Test what happened when each was restored."],
-  ["Changes without damage", "Different labels, identical routes", "The total error count stayed flat. Check whether either restoration changes the result."],
-  ["Not enough evidence", "A necessary replay is missing", "Errors rose after two changes. Can the available replays support a conclusion?"],
-  ["Overlapping failures", "Two changes affect some of the same tickets", "Errors rose after two changes. Measure each repair before checking where their effects overlap."],
+  ["A misleading clue", "The AI looked suspicious. Was it really the cause?", "Routing errors increased. Can you tell which change affected routing?"],
+  ["The AI changed its answers", "The AI changed its labels. Did routing get worse?", "The AI returned different issue labels. Test whether its new answers helped or hurt routing."],
+  ["Two changes at once", "Two stages changed. Did both affect routing?", "The AI answers and the handoff both changed. Test what happened when each was restored."],
+  ["Changes without damage", "Different AI labels. Did any routes change?", "The total error count stayed flat. Check whether either restoration changes the result."],
+  ["Not enough evidence", "Can we diagnose a case without both replays?", "Errors rose after two changes. Can the available replays support a conclusion?"],
+  ["Overlapping failures", "What happens when two failures affect the same tickets?", "Errors rose after two changes. Measure each repair before checking where their effects overlap."],
 ];
 
 const findings = {
   preprocessing_supported: ["Preprocessing explains this increase.", "Restoring the AI answers left routing unchanged. Restoring the handoff recovered the original routing results."],
-  extraction_supported: ["The AI change improved routing.", "Only restoring the AI answers changed recommendations. It brought back an error the updated answers had corrected on net."],
+  extraction_supported: ["The AI change improved routing.", "The extraction change altered 3 routes. It introduced 1 error and corrected 2, for one fewer error overall."],
   both_supported: ["Both stages changed routing.", "Compare each repair with the incident to see whether that stage helped or hurt. The full evidence shows where effects overlapped."],
   no_routing_cause_supported: ["Routing stayed the same.", "The AI returned different labels, but neither change affected the routing recommendations in this case."],
   inconclusive: ["The diagnosis is inconclusive.", "We can see what happened after restoring preprocessing. The missing AI replay prevents a complete attribution."],
@@ -108,39 +36,98 @@ const reveal = byId("s-reveal");
 const caseProgress = pipelineEvidence.cases.map(() => ({ tested: new Set(), revealed: false }));
 let selectedScenario = 0;
 
-function makeComparison(label, value) {
-  const cell = document.createElement("span");
-  const name = document.createElement("div");
-  const result = document.createElement("strong");
-  name.textContent = label;
-  result.textContent = value ?? "Unavailable";
-  cell.append(name, result);
-  return cell;
+const scenarioPicker = byId("scenario-select");
+const tracePicker = byId("trace-ticket");
+const traceReset = byId("trace-reset");
+const causeButtons = [...document.querySelectorAll("[data-cause]")];
+let tracePhase = "incident";
+
+function ticketOption(value, label) {
+  const option = document.createElement("option");
+  option.value = String(value);
+  option.textContent = label;
+  return option;
 }
 
-const scenarioButtons = pipelineEvidence.cases.map((_, index) => {
-  const [title, hint] = scenarioCopy[index];
-  const button = document.createElement("button");
-  const number = document.createElement("span");
-  const heading = document.createElement("strong");
-  const description = document.createElement("small");
-  button.type = "button";
-  button.className = "scenario-btn";
-  number.className = "scenario-number";
-  number.textContent = String(index + 1).padStart(2, "0");
-  number.setAttribute("aria-hidden", "true");
-  heading.textContent = title;
-  description.textContent = hint;
-  button.append(number, heading, description);
-  button.addEventListener("click", () => {
-    selectedScenario = index;
-    byId("s-evidence").open = false;
-    renderScenario();
-  });
-  return button;
-});
-byId("scenarios").append(...scenarioButtons);
+scenarioPicker.replaceChildren(...scenarioCopy.map(([title], index) =>
+  ticketOption(index, `${String(index + 1).padStart(2, "0")} · ${title}`),
+));
 byId("s-run").textContent = pipelineEvidence.run_id;
+byId("s-checks").textContent = `${pipelineEvidence.diagnoses_passed} diagnosis checks and ${pipelineEvidence.impact_checks_passed} impact checks verified`;
+
+function selectScenario(index) {
+  selectedScenario = index;
+  tracePhase = "incident";
+  scenarioPicker.value = String(index);
+  byId("s-evidence").open = false;
+  renderScenario();
+}
+
+function selectCause(cause) {
+  const showMix = cause === "ticket-mix";
+  for (const button of causeButtons) {
+    button.setAttribute("aria-pressed", String(button.dataset.cause === cause));
+  }
+  byId("case-pipeline").hidden = showMix;
+  byId("case-routing").hidden = !showMix;
+  byId("case-pipeline").classList.toggle("active", !showMix);
+  byId("case-routing").classList.toggle("active", showMix);
+  if (!showMix) selectScenario(cause === "ai-extraction" ? 1 : 0);
+}
+
+for (const button of causeButtons) {
+  button.addEventListener("click", () => {
+    const cause = button.dataset.cause;
+    selectCause(cause);
+    history.replaceState(null, "", `#${cause}`);
+  });
+}
+scenarioPicker.addEventListener("change", () => selectScenario(Number(scenarioPicker.value)));
+
+const tracePhases = {
+  incident: "Incident",
+  restore_extraction: "After restoring AI",
+  restore_preprocessing: "After restoring preprocessing",
+};
+
+function writeTicketState(column, state) {
+  const issue = state?.extracted_issue_id;
+  byId(`trace-${column}-issue`).textContent = issue && issue !== "unknown"
+    ? issue.replace(/^[^_]+_/, "").replaceAll("_", " ")
+    : state ? issue === "unknown" ? "Uncertain" : "No issue ID" : "Unavailable";
+  byId(`trace-${column}-feature`).textContent = state?.feature_issue_id ?? (state ? "No feature ID" : "Unavailable");
+  byId(`trace-${column}-route`).textContent = state ? routeLabel(state) : "Unavailable";
+}
+
+function renderTicketTrace(scenario) {
+  const ticket = scenario.examples.find((entry) => String(entry.ticket_id) === tracePicker.value);
+  if (!ticket) return;
+  const current = ticket.states[tracePhase];
+  byId("trace-message").textContent = `“${ticket.message}”`;
+  byId("trace-phase").textContent = tracePhases[tracePhase];
+  writeTicketState("original", ticket.states.reference);
+  writeTicketState("current", current);
+  byId("trace-current-route").classList.toggle("route-changed",
+    Boolean(current && current.recommend_automation !== ticket.states.reference.recommend_automation));
+  traceReset.hidden = tracePhase === "incident";
+  const traceNotes = {
+    incident: "Test a repair to compare it with the original pipeline.",
+    restore_extraction: "Original LLM outputs restored. Incident preprocessing and the classifier stay fixed.",
+    restore_preprocessing: "Original preprocessing restored. Incident LLM outputs and the classifier stay fixed.",
+  };
+  byId("trace-instructions").textContent = current ? traceNotes[tracePhase] : "This repair replay was not recorded.";
+  byId("trace-outcome").textContent = current
+    ? (ticket.auto_resolved ? "Simulated outcome: automatic handling." : "Simulated outcome: human review.")
+    : "This repair replay was not recorded.";
+}
+
+tracePicker.addEventListener("change", () => renderTicketTrace(pipelineEvidence.cases[selectedScenario]));
+traceReset.addEventListener("click", () => {
+  tracePhase = "incident";
+  renderTests(pipelineEvidence.cases[selectedScenario]);
+  renderTicketTrace(pipelineEvidence.cases[selectedScenario]);
+  tracePicker.focus();
+});
 
 function renderScenarioImpact(impact) {
   byId("s-impact").hidden = !impact;
@@ -183,7 +170,7 @@ function renderTests(scenario) {
     const phase = button.dataset.repair;
     const output = byId(`${phase}-result`);
     const tested = progress.tested.has(phase);
-    button.classList.toggle("tested", tested);
+    button.setAttribute("aria-pressed", String(phase === tracePhase));
     if (!tested) {
       output.textContent = "Ready to test";
       continue;
@@ -194,12 +181,17 @@ function renderTests(scenario) {
       continue;
     }
     const delta = errors - scenario.errors.incident;
+    const metric = document.createElement("span");
+    metric.className = "repair-metric";
     const count = document.createElement("strong");
-    count.textContent = `${errors} routing errors`;
+    count.dataset.direction = delta === 0 ? "unchanged" : delta < 0 ? "fewer" : "more";
+    count.textContent = errors;
+    metric.append(count, " routing errors");
     const change = document.createElement("span");
-    change.textContent = delta === 0 ? "Same error count as the incident"
-      : `${Math.abs(delta)} ${delta < 0 ? "fewer" : "more"} errors than the incident`;
-    output.replaceChildren(count, change);
+    change.className = "repair-change";
+    change.textContent = delta === 0 ? "Unchanged vs. incident"
+      : `${Math.abs(delta)} ${delta < 0 ? "fewer" : "more"} vs. incident`;
+    output.replaceChildren(metric, change);
   }
   const ready = progress.tested.size === repairButtons.length;
   reveal.disabled = !ready;
@@ -220,7 +212,7 @@ function renderTests(scenario) {
 
 function renderScenario() {
   const scenario = pipelineEvidence.cases[selectedScenario];
-  const [title, , description] = scenarioCopy[selectedScenario];
+  const [, title, description] = scenarioCopy[selectedScenario];
   byId("scenario-title").textContent = title;
   byId("scenario-desc").textContent = description;
   byId("lab-ticket-count").textContent = scenario.tickets;
@@ -228,21 +220,25 @@ function renderScenario() {
   byId("s-incident").textContent = scenario.errors.incident;
   renderTests(scenario);
   renderScenarioImpact(scenario.impact);
-  byId("s-compare").replaceChildren(
-    makeComparison("Before", scenario.errors.reference),
-    makeComparison("Incident", scenario.errors.incident),
-    makeComparison("Restore AI", scenario.errors.restore_extraction),
-    makeComparison("Restore preprocessing", scenario.errors.restore_preprocessing),
-  );
-  for (const [index, button] of scenarioButtons.entries()) {
-    button.setAttribute("aria-pressed", String(index === selectedScenario));
+  for (const phase of ["reference", "incident", "restore_extraction", "restore_preprocessing"]) {
+    byId(`replay-${phase}`).textContent = scenario.errors[phase] ?? "Unavailable";
   }
+  const delta = scenario.errors.incident - scenario.errors.reference;
+  byId("s-difference").textContent = delta === 0 ? "No net error change"
+    : `${delta > 0 ? "+" : "−"}${Math.abs(delta)} net routing errors`;
+  tracePicker.replaceChildren(...scenario.examples.map((ticket, index) =>
+    ticketOption(ticket.ticket_id, `Ticket ${index + 1} · ${ticket.ticket_id}`),
+  ));
+  renderTicketTrace(scenario);
 }
 
 for (const button of repairButtons) {
   button.addEventListener("click", () => {
-    caseProgress[selectedScenario].tested.add(button.dataset.repair);
-    renderTests(pipelineEvidence.cases[selectedScenario]);
+    tracePhase = button.dataset.repair;
+    caseProgress[selectedScenario].tested.add(tracePhase);
+    const scenario = pipelineEvidence.cases[selectedScenario];
+    renderTests(scenario);
+    renderTicketTrace(scenario);
   });
 }
 reveal.addEventListener("click", () => {
@@ -250,7 +246,12 @@ reveal.addEventListener("click", () => {
   renderTests(pipelineEvidence.cases[selectedScenario]);
   byId("s-diagnosis").focus();
 });
-renderScenario();
+const initialCause = {
+  "#case-routing": "ticket-mix",
+  "#ticket-mix": "ticket-mix",
+  "#ai-extraction": "ai-extraction",
+}[location.hash] ?? "preprocessing";
+selectCause(initialCause);
 
 const percent = (rate) => `${(rate * 100).toFixed(1)}%`;
 const weights = { as_sampled: 1, performance_heavy: 3 };
@@ -277,20 +278,23 @@ function routingRate(prompt, mix) {
 const matrixCells = [...document.querySelectorAll(".matrix-cell")];
 const incidentCell = matrixCells.find((cell) => cell.getAttribute("aria-pressed") === "true");
 const incidentRate = routingRate(incidentCell.dataset.prompt, incidentCell.dataset.mix);
+byId("r-reference-rate").textContent = percent(routingRate("A", "as_sampled"));
+byId("r-incident-rate").textContent = percent(incidentRate);
 
 function selectRoutingCell(selected) {
   const { prompt, mix } = selected.dataset;
   const rate = routingRate(prompt, mix);
   const delta = (rate - incidentRate) * 100;
-  const comparison = delta === 0 ? "" :
-    ` This is ${Math.abs(delta).toFixed(2)} percentage points ${delta < 0 ? "below" : "above"} the incident.`;
+  const comparison = delta === 0 ? "Simulated incident" :
+    `${Math.abs(delta).toFixed(2)} percentage points ${delta < 0 ? "below" : "above"} the incident`;
 
   for (const cell of matrixCells) {
     cell.setAttribute("aria-pressed", String(cell === selected));
   }
   byId("r-head").textContent = `${promptNames[prompt]} instructions · ${mixNames[mix]}`;
   byId("r-result").textContent = percent(rate);
-  byId("r-interp").textContent = explanations[`${prompt}_${mix}`] + comparison;
+  byId("r-interp").textContent = explanations[`${prompt}_${mix}`];
+  byId("r-delta").textContent = comparison;
 }
 
 for (const cell of matrixCells) {
@@ -303,7 +307,28 @@ for (const cell of matrixCells) {
 }
 selectRoutingCell(incidentCell);
 
-const example = evidence.tickets.find((ticket) => ticket.ticket_id === 56064);
-byId("r-example").textContent = `“${example.rewritten_description}”`;
-byId("r-example-a").textContent = routeLabel(example.A);
-byId("r-example-b").textContent = routeLabel(example.B);
+const changedTickets = evidence.tickets.filter((ticket) =>
+  ticket.A.recommend_automation !== ticket.B.recommend_automation,
+);
+const originalExtraction = evidence.extraction.find((summary) => summary.prompt === "A");
+const updatedExtraction = evidence.extraction.find((summary) => summary.prompt === "B");
+byId("r-extraction").textContent =
+  `Original instructions matched ${originalExtraction.exact_issue_matches} of ${originalExtraction.tickets} issue labels. Updated instructions matched ${updatedExtraction.exact_issue_matches} of ${updatedExtraction.tickets}. Changing the instructions changed ${changedTickets.length} routing recommendations.`;
+byId("r-ambiguity").textContent =
+  `Changing the instructions changed ${evidence.ambiguity.routing_changes} routes on ${evidence.ambiguity.tickets} deliberately ambiguous tickets. The original simulation assigned no ideal routes to these edited messages.`;
+byId("r-run").textContent = evidence.replay_run_id;
+const routingTicketPicker = byId("r-ticket");
+routingTicketPicker.replaceChildren(...changedTickets.map((ticket, index) =>
+  ticketOption(ticket.ticket_id, `Ticket ${index + 1} · ${ticket.ticket_id}`),
+));
+
+function renderRoutingExample() {
+  const example = changedTickets.find((ticket) => String(ticket.ticket_id) === routingTicketPicker.value);
+  if (!example) return;
+  byId("r-example").textContent = `“${example.rewritten_description}”`;
+  byId("r-example-a").textContent = routeLabel(example.A);
+  byId("r-example-b").textContent = routeLabel(example.B);
+}
+
+routingTicketPicker.addEventListener("change", renderRoutingExample);
+renderRoutingExample();
