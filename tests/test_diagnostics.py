@@ -8,12 +8,16 @@ from databricks.diagnose_preprocessing import (
     diagnose_competing_changes,
     diagnose_preprocessing,
 )
+from databricks.verify_factorial_replay import ROOT, read_js_data
 
 
 class DiagnosticTests(unittest.TestCase):
     def test_saved_competing_causes(self):
         path = Path(__file__).with_name("competing-causes.json")
         fixture = json.loads(path.read_text(encoding="utf-8"))
+        published = read_js_data(ROOT / "site" / "pipeline-evidence.js", "pipelineEvidence")
+        published_cases = {case["id"]: case for case in published["cases"]}
+        self.assertEqual(published_cases.keys(), fixture["expected"].keys())
         for case, labels in fixture["case_inputs"].items():
             with self.subTest(case=case):
                 traces = {
@@ -22,6 +26,15 @@ class DiagnosticTests(unittest.TestCase):
                 }
                 result = diagnose_competing_changes(traces, fixture["allowed_issue_ids"])
                 self.assertEqual(result["finding"], fixture["expected"][case])
+                summary = published_cases[case]
+                self.assertEqual(summary["expected"], fixture["expected"][case])
+                self.assertEqual(summary["finding"], result["finding"])
+                self.assertEqual(summary["impact"], result.get("impact"))
+                changed_labels = result.get("extraction_labels_changed")
+                self.assertEqual(
+                    summary["changed_extraction_labels"],
+                    len(changed_labels) if changed_labels is not None else None,
+                )
                 expected_impact = fixture["expected_impact"].get(case, {})
                 for metric, expected in expected_impact.items():
                     self.assertEqual(result[metric], expected)

@@ -7,8 +7,8 @@ const scenarioNames = [
   "Was the AI falsely blamed?",
   "Did the AI affect routing?",
   "Did both components matter?",
-  "Did anything actually break?",
-  "What if a test is missing?",
+  "Changed labels, unchanged routes",
+  "Insufficient evidence",
   "What if failures overlap?",
 ];
 const replayLabels = {
@@ -17,12 +17,12 @@ const replayLabels = {
   restore_extraction: "Restore AI",
   restore_preprocessing: "Restore preprocessing",
 };
-const findings = {
-  preprocessing_supported: "Restoring the handoff recovered the original routing decisions. Restoring the LLM labels had zero effect on routing.",
-  extraction_supported: "Only the LLM change affected routing. It introduced one error and corrected two, leaving one fewer error overall.",
-  both_supported: "Both stages affected routing. Compare each restoration with the incident to see how the stages contributed.",
-  no_routing_cause_supported: "The LLM labels changed while every routing decision stayed the same.",
-  inconclusive: "The diagnosis is inconclusive. A missing AI restoration replay prevents complete attribution.",
+const findingLabels = {
+  preprocessing_supported: "Preprocessing only",
+  extraction_supported: "LLM output only",
+  both_supported: "Both stages",
+  no_routing_cause_supported: "No routing impact",
+  inconclusive: "Inconclusive",
 };
 
 const scenarioPicker = byId("scenario-select");
@@ -65,6 +65,49 @@ function selectedScenario() {
   return pipelineEvidence.cases[Number(scenarioPicker.value)];
 }
 
+function keyEvidence(scenario) {
+  const impact = scenario.impact;
+  if (!impact) return "The replay with original LLM outputs was unavailable.";
+  const preprocessing = impact.preprocessing.reference_extraction;
+  const extraction = impact.extraction.reference_preprocessing;
+  const overlap = impact.overlap_with_other_stage_at_reference.length;
+  const summaries = {
+    "comparison-01": `Restoring preprocessing recovered ${impact.preprocessing.incident_extraction.routes_changed} routes. Restoring LLM outputs changed ${impact.extraction.incident_preprocessing.routes_changed}.`,
+    "comparison-02": `The LLM change affected ${extraction.routes_changed} routes and reduced net errors by ${Math.abs(extraction.net_error_change)}.`,
+    "comparison-03": `Preprocessing added ${preprocessing.net_error_change} net errors. The LLM change reduced errors by ${Math.abs(extraction.net_error_change)}.`,
+    "comparison-04": `${scenario.changed_extraction_labels} labels changed. ${impact.overall.routes_changed} routes changed.`,
+    "comparison-06": `Each change increased errors. Both changes affected the same ${overlap} tickets when tested separately.`,
+  };
+  return summaries[scenario.id];
+}
+
+byId("validation-rows").replaceChildren(...pipelineEvidence.cases.map((scenario, index) => {
+  const row = document.createElement("tr");
+  row.setAttribute("role", "row");
+  const name = document.createElement("th");
+  name.scope = "row";
+  name.setAttribute("role", "rowheader");
+  name.textContent = scenarioNames[index];
+  row.append(name);
+  for (const [label, value] of [
+    ["Expected", findingLabels[scenario.expected]],
+    ["Diagnostic finding", findingLabels[scenario.finding]],
+    ["", keyEvidence(scenario)],
+  ]) {
+    const cell = row.insertCell();
+    cell.setAttribute("role", "cell");
+    if (label) {
+      const caption = document.createElement("span");
+      caption.className = "validation-label";
+      caption.setAttribute("aria-hidden", "true");
+      caption.textContent = label;
+      cell.append(caption);
+    }
+    cell.append(value);
+  }
+  return row;
+}));
+
 function issueLabel(issue) {
   if (!issue) return "No issue ID";
   if (issue === "unknown") return "Uncertain";
@@ -86,66 +129,8 @@ function renderTicketTrace() {
   byId("trace-route").textContent = routeLabel(state);
 }
 
-const signedCount = (count) => count > 0 ? `+${count}` : count < 0 ? `−${Math.abs(count)}` : "0";
-
-function renderScenarioImpact(impact) {
-  byId("s-impact").hidden = !impact;
-  byId("s-impact-missing").hidden = Boolean(impact);
-  if (!impact) return;
-
-  const rows = [
-    ["Preprocessing only", impact.preprocessing.reference_extraction],
-    ["LLM extraction only", impact.extraction.reference_preprocessing],
-    ["Both changes together", impact.overall],
-  ];
-  byId("s-impact-rows").replaceChildren(...rows.map(([label, counts]) => {
-    const row = document.createElement("tr");
-    const name = document.createElement("th");
-    name.scope = "row";
-    name.textContent = label;
-    row.append(name);
-    for (const count of [counts.routes_changed, counts.errors_introduced, counts.errors_corrected]) {
-      row.insertCell().textContent = count;
-    }
-    const net = counts.net_error_change;
-    row.insertCell().textContent = signedCount(net);
-    return row;
-  }));
-
-  const overlap = impact.overlap_with_other_stage_at_reference.length;
-  const interaction = impact.interaction_net_errors;
-  const overlapText = overlap
-    ? `${overlap} tickets changed routes under both individual changes.`
-    : "No tickets changed routes under both individual changes.";
-  const interactionText = interaction === 0
-    ? "The joint net error change equaled the sum of the two individual changes."
-    : `Together, the changes produced ${Math.abs(interaction)} ${interaction < 0 ? "fewer" : "more"} net errors than adding their individual effects would predict.`;
-  byId("s-overlap").textContent = `${overlapText} ${interactionText}`;
-}
-
 function renderScenario() {
   const scenario = selectedScenario();
-  for (const phase of Object.keys(replayLabels)) {
-    const output = byId(`replay-${phase}`);
-    const errors = scenario.errors[phase];
-    output.textContent = errors ?? "Unavailable";
-    output.classList.toggle("replay-missing", errors == null);
-  }
-
-  byId("s-diagnosis").textContent = scenario.id === "comparison-03"
-    ? "Both stages affected routing. The preprocessing change increased errors, and the LLM change corrected more errors than it introduced."
-    : scenario.id === "comparison-06"
-      ? "Both changes contributed to the increase in routing errors. Their effects overlapped on some tickets."
-      : findings[scenario.finding];
-  const impact = scenario.impact;
-  if (impact) {
-    const { routes_changed, errors_introduced, errors_corrected, net_error_change } = impact.overall;
-    const overlap = impact.overlap_with_other_stage_at_reference.length;
-    byId("diagnostic-impact").textContent = `Overall: ${routes_changed} changed routes · ${errors_introduced} errors introduced · ${errors_corrected} corrected · net ${signedCount(net_error_change)} errors. ${overlap} tickets changed routes under both standalone changes.`;
-  } else {
-    byId("diagnostic-impact").textContent = "Combined routing impact is unavailable for this case.";
-  }
-  renderScenarioImpact(impact);
   tracePicker.replaceChildren(...scenario.examples.map(exampleTicketOption));
   replayPicker.value = "incident";
   renderTicketTrace();
@@ -170,6 +155,10 @@ const factorInputs = [...factorForm.querySelectorAll("input")];
 const factorMatrix = byId("factor-rows").closest("table");
 const matrixFilters = [...document.querySelectorAll('input[name="matrix-preprocessing"]')];
 const changeButtons = [...document.querySelectorAll("[data-flip]")];
+const routingTicketPicker = byId("r-ticket");
+const routingPrompt = byId("r-ticket-prompt");
+const routingPreprocessing = byId("r-ticket-preprocessing");
+const routingExamples = factorialEvidence.examples;
 const alternativeActions = {
   prompt: { A: "Update AI instructions", B: "Restore original instructions" },
   preprocessing: { original: "Introduce formatting defect", defective: "Restore preprocessing" },
@@ -189,6 +178,21 @@ function applyFactors(result) {
 
 byId("factor-original").textContent = percent(rateFor(originalComparison));
 byId("factor-incident").textContent = percent(incidentRate);
+const {
+  unusable_ids: unusableIds,
+  changed_routes: changedRoutes,
+  already_human_review: alreadyHumanReview,
+} = factorialEvidence.preprocessing_impact;
+byId("handoff-impact").textContent =
+  `With updated instructions and the usual mix, the defect made ${unusableIds} IDs unrecognizable and changed ${changedRoutes} routing recommendations. The other ${alreadyHumanReview} tickets were already headed to human review.`;
+
+routingTicketPicker.replaceChildren(...routingExamples.map(exampleTicketOption));
+routingTicketPicker.addEventListener("change", renderRoutingExample);
+for (const select of [routingPrompt, routingPreprocessing]) {
+  select.addEventListener("change", () => {
+    applyFactors(lookup(routingPrompt.value, routingPreprocessing.value, new FormData(factorForm).get("mix")));
+  });
+}
 
 const factorButtons = new Map();
 for (const prompt of ["A", "B"]) {
@@ -244,7 +248,9 @@ function renderAlternatives(selected, rate) {
       bestAction = action;
     }
   }
-  byId("factor-finding").textContent = bestDifference < 0
+  const finding = byId("factor-finding");
+  finding.hidden = selected === incidentComparison;
+  finding.textContent = bestDifference < 0
     ? `Of the three changes, “${bestAction}” lowers the rate most in this replay (${Math.abs(bestDifference).toFixed(2)} percentage points).`
     : "From these settings, changing any one factor leaves the error rate the same or raises it.";
 }
@@ -272,6 +278,9 @@ function renderFactorial() {
   }
   setMatrixView(selected.preprocessing);
   renderAlternatives(selected, rate);
+  routingPrompt.value = selected.prompt;
+  routingPreprocessing.value = selected.preprocessing;
+  renderRoutingExample();
 }
 factorForm.addEventListener("change", renderFactorial);
 factorForm.addEventListener("reset", () => requestAnimationFrame(renderFactorial));
@@ -296,24 +305,21 @@ byId("r-extraction").textContent =
 byId("r-ambiguity").textContent =
   `Changing the instructions changed ${evidence.ambiguity.routing_changes} routes on ${evidence.ambiguity.tickets} deliberately ambiguous tickets. The original simulation assigned no ideal routes to these edited messages.`;
 byId("r-run").textContent = evidence.replay_run_id;
-const routingTicketPicker = byId("r-ticket");
-routingTicketPicker.replaceChildren(...changedTickets.map(exampleTicketOption));
-
 function renderRoutingExample() {
-  const example = changedTickets.find((ticket) => String(ticket.ticket_id) === routingTicketPicker.value);
-  if (!example) return;
-  byId("r-example").textContent = `“${example.rewritten_description}”`;
+  const example = routingExamples.find((ticket) => String(ticket.ticket_id) === routingTicketPicker.value);
+  const state = example.states.find((row) =>
+    row.prompt === routingPrompt.value && row.preprocessing === routingPreprocessing.value,
+  );
+  byId("r-example").textContent = `“${example.message}”`;
   byId("r-example-ticket-id").textContent = example.ticket_id;
   byId("r-example-outcome").textContent = `Simulated outcome: ${example.simulated_auto_resolved ? "automatic handling" : "human review"}.`;
-  for (const prompt of ["a", "b"]) {
-    const prediction = example[prompt.toUpperCase()];
-    byId(`r-example-${prompt}-issue`).textContent = issueLabel(prediction.issue_type_id);
-    byId(`r-example-${prompt}`).textContent = routeLabel(prediction);
-  }
+  byId("r-example-issue").textContent = state.extracted_issue_id ?? "No issue ID";
+  byId("r-example-feature").textContent = state.feature_issue_id ?? "No feature ID";
+  const featureStatus = byId("r-example-feature-status");
+  featureStatus.textContent = state.feature_issue_id ? (state.feature_valid ? "Recognized ID" : "Unrecognized ID") : "";
+  featureStatus.dataset.valid = String(state.feature_valid);
+  byId("r-example-route").textContent = routeLabel(state);
 }
-
-routingTicketPicker.addEventListener("change", renderRoutingExample);
-renderRoutingExample();
 
 const evidenceTabs = [...document.querySelectorAll(".evidence-tabs button")];
 

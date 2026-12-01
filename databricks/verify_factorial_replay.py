@@ -11,6 +11,7 @@ CONDITIONS = {
     ("B", "original"): "reference",
     ("B", "defective"): "preprocessing_only",
 }
+HANDOFF_EXAMPLE_ID = 61992
 
 
 def read_js_data(path, name):
@@ -86,11 +87,58 @@ def build_factorial_evidence(replay, saved):
                 "total": totals_by_group[False] + weight * totals_by_group[True],
             })
 
+    example_ids = [HANDOFF_EXAMPLE_ID]
+    example_ids.extend(
+        ticket_id for ticket_id, ticket in tickets.items()
+        if ticket_id != HANDOFF_EXAMPLE_ID
+        and ticket["A"]["recommend_automation"] != ticket["B"]["recommend_automation"]
+    )
+    examples = []
+    for ticket_id in example_ids:
+        ticket = tickets[ticket_id]
+        states = []
+        for (prompt, preprocessing), trace in rows.items():
+            row = trace[ticket_id]
+            states.append({
+                "prompt": prompt,
+                "preprocessing": preprocessing,
+                "extracted_issue_id": row["extracted_issue_id"],
+                "feature_issue_id": row["feature_issue_id"],
+                "feature_valid": row["feature_issue_id"] in taxonomy,
+                "recommend_automation": row["recommend_automation"],
+            })
+        examples.append({
+            "ticket_id": ticket_id,
+            "message": ticket["rewritten_description"],
+            "simulated_auto_resolved": ticket["simulated_auto_resolved"],
+            "states": states,
+        })
+
+    reference = rows[("B", "original")]
+    defective = rows[("B", "defective")]
+    newly_invalid = [
+        ticket_id for ticket_id in tickets
+        if reference[ticket_id]["feature_issue_id"] in taxonomy
+        and defective[ticket_id]["feature_issue_id"] not in taxonomy
+    ]
     return {
         "tickets": len(tickets),
         "routing_run_id": replay["replay_run_id"],
         "preprocessing_run_id": saved["investigation_run_id"],
         "results": results,
+        "examples": examples,
+        "preprocessing_impact": {
+            "unusable_ids": len(newly_invalid),
+            "changed_routes": sum(
+                reference[ticket_id]["recommend_automation"] != defective[ticket_id]["recommend_automation"]
+                for ticket_id in tickets
+            ),
+            "already_human_review": sum(
+                not reference[ticket_id]["recommend_automation"]
+                and not defective[ticket_id]["recommend_automation"]
+                for ticket_id in newly_invalid
+            ),
+        },
     }
 
 

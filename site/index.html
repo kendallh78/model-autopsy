@@ -2,11 +2,11 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Model Autopsy — Routing investigation</title>
 <meta name="description" content="Investigate failures in an LLM-to-ML support routing pipeline using verified experimental evidence.">
-<link rel="stylesheet" href="styles.css?v=bottom-aligned-badge">
-<script defer src="pipeline-evidence.js"></script>
+<link rel="stylesheet" href="styles.css?v=replay-message">
+<script defer src="pipeline-evidence.js?v=validation-table"></script>
 <script defer src="routing-evidence.js"></script>
-<script defer src="factorial-evidence.js"></script>
-<script defer src="app.js?v=ticket-topics"></script>
+<script defer src="factorial-evidence.js?v=trace-controls"></script>
+<script defer src="app.js?v=validation-replay"></script>
 
 </head><body>
 <header class="topbar">
@@ -42,10 +42,7 @@
   </section>
 <section id="investigations" class="workspace" aria-labelledby="investigations-title">
   <header class="investigation-header">
-    <div>
-      <p class="section-tag">The investigation</p>
-      <h2 id="investigations-title">Explore all three changes together</h2>
-    </div>
+    <h2 id="investigations-title">Test the three changes</h2>
     <p>Same 200 synthetic tickets. Same classifier. Eight comparisons.</p>
   </header>
   <div class="factorial-layout">
@@ -108,13 +105,12 @@
 
 <section class="evidence-workspace" id="evidence" aria-labelledby="evidence-title">
   <header class="evidence-heading">
-    <p class="section-tag">Look closer</p>
     <h2 id="evidence-title">Explore the evidence</h2>
   </header>
   <div class="evidence-tabs" role="tablist" aria-label="Evidence views">
     <button type="button" id="tab-matrix" role="tab" aria-selected="true" aria-controls="factor-evidence">All 8 comparisons</button>
     <button type="button" id="tab-ticket" role="tab" aria-selected="false" aria-controls="r-evidence" tabindex="-1">Follow a ticket</button>
-    <button type="button" id="tab-validation" role="tab" aria-selected="false" aria-controls="validation-cases" tabindex="-1">6 diagnostic tests</button>
+    <button type="button" id="tab-validation" role="tab" aria-selected="false" aria-controls="validation-cases" tabindex="-1">Diagnostic validation</button>
     <button type="button" id="tab-method" role="tab" aria-selected="false" aria-controls="method" tabindex="-1">Method &amp; sources</button>
   </div>
 
@@ -158,14 +154,23 @@
           </dd>
         </div>
       </dl>
-      <p class="lab-muted">Performance complaints disagreed with the simulated outcomes more often in this sample. Giving those tickets three times the weight raises the overall measured rate.</p>
+      <p class="lab-muted">With these settings, counting performance complaints three times raised measured error by <strong>1.68 percentage points</strong>. The paired 95% interval ran from <strong>−1.45 to +5.01 points</strong>, so the direction and size of the effect remain uncertain.</p>
     </section>
   </div>
 
   <div class="evidence-view" id="r-evidence" role="tabpanel" aria-labelledby="tab-ticket" tabindex="0" hidden>
-    <div class="scenario-heading ticket-heading">
-      <div><h3>How the prompt changed a routing decision</h3><p class="lab-muted">Three of the 200 tickets took a different route after the prompt changed.</p></div>
+    <div class="ticket-heading">
+      <h3>From support message to routing decision</h3>
+      <p class="lab-muted">Change the instructions or preprocessing here to update the ticket trace and the main investigation together.</p>
+    </div>
+    <div class="ticket-settings">
       <label class="lab-select">Example ticket <select id="r-ticket"></select></label>
+      <label class="lab-select">AI instructions
+        <select id="r-ticket-prompt"><option value="A">Original</option><option value="B">Updated</option></select>
+      </label>
+      <label class="lab-select">Preprocessing
+        <select id="r-ticket-preprocessing"><option value="original">Original</option><option value="defective">Defective</option></select>
+      </label>
     </div>
     <div class="evidence-grid routing-evidence-grid">
       <div class="ticket prompt-message">
@@ -174,11 +179,16 @@
         <p class="lab-muted"><small>Ticket ID <span id="r-example-ticket-id"></span></small></p>
         <p class="lab-muted" id="r-example-outcome"></p>
       </div>
-      <div class="prompt-trace">
-        <div><h4 class="section-tag">Original prompt</h4><strong id="r-example-a-issue"></strong><p><span aria-hidden="true">→</span> <span id="r-example-a"></span></p></div>
-        <div><h4 class="section-tag">Updated prompt</h4><strong id="r-example-b-issue"></strong><p><span aria-hidden="true">→</span> <span id="r-example-b"></span></p></div>
-      </div>
+      <section class="ticket-trace" aria-label="Saved routing trace">
+        <dl class="trace-fields" aria-live="polite" aria-atomic="true">
+          <div><dt>LLM issue ID</dt><dd><code id="r-example-issue"></code></dd></div>
+          <div><dt>Feature sent to classifier</dt><dd><code id="r-example-feature"></code><small class="lab-muted trace-feature-status" id="r-example-feature-status"></small></dd></div>
+          <div><dt>Routing recommendation</dt><dd><strong id="r-example-route"></strong></dd></div>
+        </dl>
+        <p class="lab-muted ticket-mix-note">Ticket mix changes how much tickets count toward the overall rate. The route for this ticket stays the same.</p>
+      </section>
     </div>
+    <p class="lab-muted handoff-impact" id="handoff-impact"></p>
     <section class="llm-evaluation" id="llm-evidence" aria-labelledby="llm-evaluation-title">
       <h4 class="section-tag" id="llm-evaluation-title">LLM evaluation</h4>
       <p class="lab-muted" id="r-extraction"></p>
@@ -189,66 +199,48 @@
 
   <div class="evidence-view" id="validation-cases" role="tabpanel" aria-labelledby="tab-validation" tabindex="0" hidden>
     <article id="case-pipeline" aria-labelledby="scenario-title">
-      <header class="scenario-heading diagnostic-heading">
-        <div>
-          <h3 id="scenario-title">Can the diagnostic distinguish competing causes?</h3>
-          <p class="lab-muted">Six saved tests cover misleading clues, overlapping failures, harmless changes, and missing evidence.</p>
-        </div>
-        <label class="lab-select">Test case
-          <select id="scenario-select"></select>
-        </label>
+      <header class="diagnostic-heading">
+        <h3 id="scenario-title">Can the diagnostic distinguish competing causes?</h3>
+        <p class="lab-muted">Six controlled tests check whether the diagnostic isolates causes, avoids false alarms, and recognizes insufficient evidence.</p>
       </header>
 
-      <div class="diagnostic-grid">
-        <div class="diagnostic-results" role="status" aria-atomic="true">
-          <h4 class="visually-hidden">Routing errors by replay</h4>
-          <dl class="diagnostic-counts">
-            <div><dt>Original</dt><dd id="replay-reference"></dd></div>
-            <div><dt>Incident</dt><dd id="replay-incident"></dd></div>
-            <div><dt>Restore AI</dt><dd id="replay-restore_extraction"></dd></div>
-            <div><dt>Restore preprocessing</dt><dd id="replay-restore_preprocessing"></dd></div>
-          </dl>
-          <section class="diagnostic-finding" aria-labelledby="conclusion-title">
-            <h4 class="section-tag" id="conclusion-title">Diagnostic finding</h4>
-            <p id="s-diagnosis"></p>
-          </section>
-        </div>
-
-        <section class="ticket-trace" aria-labelledby="trace-title">
-          <div class="scenario-heading">
-            <h4 id="trace-title">Ticket-level evidence</h4>
-            <label class="lab-select">Example
-              <select id="trace-ticket"></select>
-            </label>
-          </div>
-          <blockquote id="trace-message"></blockquote>
-          <p class="lab-muted"><small>Ticket ID <span id="trace-ticket-id"></span></small></p>
-          <dl class="trace-fields" aria-live="polite" aria-atomic="true">
-            <div><dt>AI issue label</dt><dd id="trace-issue"></dd></div>
-            <div><dt>Feature sent</dt><dd><code id="trace-feature"></code></dd></div>
-            <div><dt>Recommended route</dt><dd><strong id="trace-route"></strong></dd></div>
-          </dl>
-          <label class="lab-select trace-replay">Inspect replay
-            <select id="trace-replay"></select>
-          </label>
-        </section>
-      </div>
-      <p id="diagnostic-impact" class="lab-muted" role="status"></p>
+      <table class="validation-table" role="table" aria-label="Diagnostic validation results">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">Test case</th>
+            <th scope="col" role="columnheader">Expected</th>
+            <th scope="col" role="columnheader">Diagnostic finding</th>
+            <th scope="col" role="columnheader">Key evidence</th>
+          </tr>
+        </thead>
+        <tbody id="validation-rows" role="rowgroup"></tbody>
+      </table>
 
       <details class="deeper" id="s-evidence">
-        <summary><span>Inspect full pipeline evidence<small>Component effects · Overlap · MLflow run</small></span></summary>
+        <summary>Inspect a saved validation replay</summary>
         <div class="deep-body">
-          <h4 id="s-impact-title">Routing impact by component</h4>
-          <div id="s-impact" hidden>
-            <div class="impact-table">
-              <table class="evidence-table" aria-labelledby="s-impact-title">
-                <thead><tr><th scope="col">Stage changed</th><th scope="col">Routes</th><th scope="col">Added</th><th scope="col">Corrected</th><th scope="col">Net</th></tr></thead>
-                <tbody id="s-impact-rows"></tbody>
-              </table>
-            </div>
-            <p id="s-overlap" class="lab-muted"></p>
+          <div class="ticket-settings">
+            <label class="lab-select">Test case
+              <select id="scenario-select"></select>
+            </label>
+            <label class="lab-select">Example ticket
+              <select id="trace-ticket"></select>
+            </label>
+            <label class="lab-select">Replay
+              <select id="trace-replay"></select>
+            </label>
           </div>
-          <p id="s-impact-missing" class="lab-muted" hidden>Stage impact is unavailable because one restoration replay is missing.</p>
+          <div class="replay-result">
+            <div class="replay-message">
+              <blockquote id="trace-message"></blockquote>
+              <p class="lab-muted"><small>Ticket ID <span id="trace-ticket-id"></span></small></p>
+            </div>
+            <dl class="trace-fields" aria-live="polite" aria-atomic="true">
+              <div><dt>AI issue label</dt><dd id="trace-issue"></dd></div>
+              <div><dt>Feature sent</dt><dd><code id="trace-feature"></code></dd></div>
+              <div><dt>Recommended route</dt><dd><strong id="trace-route"></strong></dd></div>
+            </dl>
+          </div>
           <p class="evidence-provenance">Databricks / MLflow run <code id="s-run"></code> · <span id="s-checks"></span></p>
         </div>
       </details>
@@ -256,20 +248,26 @@
   </div>
 
   <div class="evidence-view methodbox" id="method" role="tabpanel" aria-labelledby="tab-method" tabindex="0" hidden>
-    <h3>How the experiment works</h3>
+    <h3>How the investigation was built</h3>
+    <ol class="method-grid method-workflow">
+      <li><h4>Databricks and Spark SQL</h4><p>Select a reproducible cohort of synthetic tickets and prepare the routing inputs.</p></li>
+      <li><h4>LLM and classifier</h4><p>Compare issue extraction across prompts and rerun the same classifier with each preprocessing version.</p></li>
+      <li><h4>Python and MLflow</h4><p>Join replays by ticket ID, check the results, and save ticket-level evidence with the experiment runs.</p></li>
+      <li><h4>JavaScript and GitHub Pages</h4><p>Explore the verified comparisons and saved traces in the browser.</p></li>
+    </ol>
+    <h3>What the results measure</h3>
     <div class="method-grid">
       <div><h4>What stays fixed?</h4><p>The eight comparisons join saved Databricks traces by ticket ID. The same 200 synthetic tickets and classifier are used in every comparison.</p></div>
       <div><h4>What counts as an error?</h4><p>A routing recommendation disagrees with the simulated automation outcome. These outcomes are synthetic.</p></div>
       <div><h4>What does the diagnostic establish?</h4><p>Restoration can isolate introduced failures in these controlled cases. Generalization to production incidents remains untested.</p></div>
-      <div><h4>How certain is the mix effect?</h4><p>With updated instructions and original preprocessing, the measured mix effect was +1.68 percentage points (paired 95% interval −1.45 to +5.01).</p></div>
     </div>
     <div class="method-records">
       <h3>Databricks and MLflow records</h3>
-      <p>These Databricks notebooks used Spark and Python to produce the source traces. The eight comparisons are calculated from the saved MLflow artifacts.</p>
       <ul>
-        <li>Routing regression, <code>databricks_clear_replay.py</code> · run <code>b14382fedac04314b4ebd60038860f5c</code></li>
-        <li>Broken handoff, <code>databricks_preprocessing_investigation.py</code> · run <code>c3eeb02a0aaf4655909f8ed62a39a7b3</code></li>
-        <li>Competing causes, <code>databricks_preprocessing_investigation.py</code> · run <code>59eb3b4f59434f0c953c6fb9fa8ed138</code></li>
+        <li><a href="https://github.com/kendallh78/model-autopsy/blob/main/databricks/databricks_prompt_comparison.py">Prompt comparison notebook</a></li>
+        <li><a href="https://github.com/kendallh78/model-autopsy/blob/main/databricks/databricks_clear_replay.py">Routing replay notebook</a> · run <code>b14382fedac04314b4ebd60038860f5c</code></li>
+        <li><a href="https://github.com/kendallh78/model-autopsy/blob/main/databricks/databricks_preprocessing_investigation.py">Pipeline investigation notebook</a> · handoff run <code>c3eeb02a0aaf4655909f8ed62a39a7b3</code> · competing causes run <code>59eb3b4f59434f0c953c6fb9fa8ed138</code></li>
+        <li><a href="https://github.com/kendallh78/model-autopsy#reproduce-the-diagnosis-locally">Reproduce the diagnosis with saved evidence</a></li>
       </ul>
       <p>Source data comes from the <a class="mutedlink" href="https://huggingface.co/datasets/s2pidape/support-ticket-dataset" target="_blank" rel="noopener">synthetic support-ticket dataset</a>, CC BY 4.0.</p>
     </div>
