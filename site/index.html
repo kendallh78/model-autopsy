@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Model Autopsy — Routing investigation</title>
 <meta name="description" content="Investigate failures in an LLM-to-ML support routing pipeline using verified experimental evidence.">
-<link rel="stylesheet" href="styles.css?v=replay-message">
+<link rel="stylesheet" href="styles.css?v=diagnostic-reliability">
 <script defer src="pipeline-evidence.js?v=validation-table"></script>
 <script defer src="routing-evidence.js"></script>
 <script defer src="factorial-evidence.js?v=trace-controls"></script>
@@ -43,7 +43,7 @@
 <section id="investigations" class="workspace" aria-labelledby="investigations-title">
   <header class="investigation-header">
     <h2 id="investigations-title">Test the three changes</h2>
-    <p>Same 200 synthetic tickets. Same classifier. Eight comparisons.</p>
+    <p>Eight comparisons on the original 200 synthetic tickets, using the same classifier.</p>
   </header>
   <div class="factorial-layout">
       <form id="factor-settings" class="factor-settings" aria-label="Experiment settings">
@@ -110,7 +110,7 @@
   <div class="evidence-tabs" role="tablist" aria-label="Evidence views">
     <button type="button" id="tab-matrix" role="tab" aria-selected="true" aria-controls="factor-evidence">All 8 comparisons</button>
     <button type="button" id="tab-ticket" role="tab" aria-selected="false" aria-controls="r-evidence" tabindex="-1">Follow a ticket</button>
-    <button type="button" id="tab-validation" role="tab" aria-selected="false" aria-controls="validation-cases" tabindex="-1">Diagnostic validation</button>
+    <button type="button" id="tab-validation" role="tab" aria-selected="false" aria-controls="validation-cases" tabindex="-1">Test the diagnosis</button>
     <button type="button" id="tab-method" role="tab" aria-selected="false" aria-controls="method" tabindex="-1">Method &amp; sources</button>
   </div>
 
@@ -198,10 +198,22 @@
   </div>
 
   <div class="evidence-view" id="validation-cases" role="tabpanel" aria-labelledby="tab-validation" tabindex="0" hidden>
+    <section class="benchmark-overview" aria-labelledby="benchmark-title">
+      <h3 id="benchmark-title">Can the diagnostic catch a wrong ID that passes validation?</h3>
+      <p class="lab-muted">A separate benchmark on 512 held-out synthetic tickets across 32 controlled cases.</p>
+      <dl class="benchmark-metrics">
+        <div><dt>Valid-ID substitutions</dt><dd><strong>8/8</strong> detected</dd></div>
+        <div><dt>Invalid or missing IDs</dt><dd><strong>8/8</strong> detected</dd></div>
+        <div><dt>Healthy cases</dt><dd><strong>0/8</strong> false alarms</dd></div>
+        <div><dt>Incomplete evidence</dt><dd><strong>8/8</strong> inconclusive</dd></div>
+      </dl>
+      <p class="benchmark-recovery"><strong>23 of 23 changed routes recovered</strong> after restoring preprocessing in the valid-ID substitution cases.</p>
+      <p class="lab-muted">The benchmark supplied known issue IDs to isolate preprocessing. These results apply to controlled failures on synthetic tickets. LLM extraction is evaluated separately.</p>
+    </section>
     <article id="case-pipeline" aria-labelledby="scenario-title">
       <header class="diagnostic-heading">
-        <h3 id="scenario-title">Can the diagnostic distinguish competing causes?</h3>
-        <p class="lab-muted">Six controlled tests check whether the diagnostic isolates causes, avoids false alarms, and recognizes insufficient evidence.</p>
+        <h3 id="scenario-title">Six controlled validation cases</h3>
+        <p class="lab-muted">These earlier replays show how the diagnostic handles misleading changes, overlapping effects, and incomplete evidence.</p>
       </header>
 
       <table class="validation-table" role="table" aria-label="Diagnostic validation results">
@@ -262,12 +274,14 @@
       <div><h4>What does the diagnostic establish?</h4><p>Restoration can isolate introduced failures in these controlled cases. Generalization to production incidents remains untested.</p></div>
     </div>
     <div class="method-records">
+      <h3>Reproduce the results locally</h3>
+      <p>The <a class="mutedlink" href="https://github.com/kendallh78/model-autopsy/blob/main/databricks/verify_factorial_replay.py">Python verifier</a> rebuilds the eight comparisons from saved traces. The <a class="mutedlink" href="https://github.com/kendallh78/model-autopsy/tree/main/tests">automated tests</a> rerun the six controlled diagnoses and check the recorded findings. <a class="mutedlink" href="https://github.com/kendallh78/model-autopsy#reproduce-the-diagnosis-locally">See the commands</a>.</p>
       <h3>Databricks and MLflow records</h3>
       <ul>
         <li><a href="https://github.com/kendallh78/model-autopsy/blob/main/databricks/databricks_prompt_comparison.py">Prompt comparison notebook</a></li>
         <li><a href="https://github.com/kendallh78/model-autopsy/blob/main/databricks/databricks_clear_replay.py">Routing replay notebook</a> · run <code>b14382fedac04314b4ebd60038860f5c</code></li>
         <li><a href="https://github.com/kendallh78/model-autopsy/blob/main/databricks/databricks_preprocessing_investigation.py">Pipeline investigation notebook</a> · handoff run <code>c3eeb02a0aaf4655909f8ed62a39a7b3</code> · competing causes run <code>59eb3b4f59434f0c953c6fb9fa8ed138</code></li>
-        <li><a href="https://github.com/kendallh78/model-autopsy#reproduce-the-diagnosis-locally">Reproduce the diagnosis with saved evidence</a></li>
+        <li>Held-out preprocessing benchmark · run <code>4f1a6ce7cb68476e8b8fa18d2917cdb8</code> · artifact <code>preprocessing-benchmark.json</code></li>
       </ul>
       <p>Source data comes from the <a class="mutedlink" href="https://huggingface.co/datasets/s2pidape/support-ticket-dataset" target="_blank" rel="noopener">synthetic support-ticket dataset</a>, CC BY 4.0.</p>
     </div>

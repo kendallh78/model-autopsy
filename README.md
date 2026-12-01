@@ -23,6 +23,19 @@ The table reports weighted errors over total weight. The pipeline validation cas
 - **Broken handoff.** A formatting defect raised routing errors from 45 to 64 on the same 200 tickets. Restoring preprocessing recovered all 23 changed recommendations and returned the error count to 45.
 - **Competing changes.** In one controlled case, the preprocessing change added 19 net errors and the extraction change removed one. The joint change added 18. A different case had three tickets affected by both stages, and a case with a missing replay returned inconclusive.
 
+## Held-out preprocessing benchmark
+
+A separate Databricks replay tested the diagnostic on **512 synthetic tickets** held out from classifier training and excluded from earlier development and evaluation samples. The benchmark split them into 32 disjoint cases of 16 tickets and used known issue IDs as inputs to isolate preprocessing.
+
+| Condition | Verified outcome |
+| --- | --- |
+| Valid ID replaced by another valid ID | Detected in 8 of 8 cases |
+| Valid ID replaced by an invalid or missing ID | Detected in 8 of 8 cases |
+| Healthy preprocessing | 0 false alarms across 8 cases |
+| Missing or incomplete restoration evidence | Inconclusive in all 8 cases |
+
+The diagnostic matched all 32 expected findings. In the valid-ID substitution cases, the replacement IDs passed the taxonomy check. Restoring the original preprocessing recovered all 23 routing recommendations that changed across those eight cases. The ticket traces and findings are recorded in the MLflow artifact `preprocessing-benchmark.json`. These results describe controlled failures on synthetic tickets.
+
 ## Reproduce the diagnosis locally
 
 From the repository root, run:
@@ -45,7 +58,8 @@ The notebooks expect the project’s Unity Catalog volume, reviewed evaluation w
 | Routing replay | `b14382fedac04314b4ebd60038860f5c` |
 | Broken handoff | `c3eeb02a0aaf4655909f8ed62a39a7b3` |
 | Competing changes | `59eb3b4f59434f0c953c6fb9fa8ed138` |
+| Held-out preprocessing benchmark | `4f1a6ce7cb68476e8b8fa18d2917cdb8` |
 
-The browser displays all eight verified comparisons and the six diagnostic validation cases from saved Databricks traces. The scenarios are controlled, the outcomes are synthetic, and the ticket-mix change is a reweighting experiment. The newer held-out benchmark is implemented in the pipeline notebook and still needs a verified Databricks run.
+The browser displays all eight verified comparisons and the six diagnostic validation cases from saved Databricks traces. The scenarios are controlled, the outcomes are synthetic, and the ticket-mix change is a reweighting experiment.
 
 Source data comes from the [synthetic support-ticket dataset](https://huggingface.co/datasets/s2pidape/support-ticket-dataset), licensed under CC BY 4.0.
